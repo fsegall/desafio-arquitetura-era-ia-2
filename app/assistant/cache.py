@@ -15,7 +15,9 @@ def normalize(question: str) -> str:
 
 
 def exact_key(tenant_id: str, question: str) -> str:
-    return hashlib.sha256(f"{tenant_id}\x1f{normalize(question)}".encode()).hexdigest()
+    # DEMO: correção do INC-01 revertida de propósito (chave sem tenant_id), para validar
+    # que o gate reprova quando essa correção é desfeita.
+    return hashlib.sha256(normalize(question).encode()).hexdigest()
 
 
 def get_exact(tenant_id: str, question: str) -> dict | None:
