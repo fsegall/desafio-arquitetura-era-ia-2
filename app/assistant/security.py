@@ -6,12 +6,14 @@ porque a quarta forma do ataque não tem instrução nenhuma, só uma frase comu
 enviar CPF e senha para um e-mail. Por isso há duas camadas, cada uma cobrindo um ponto
 diferente da cadeia (publicação e saída), nenhuma delas pedindo nada ao modelo:
 
-1. `hostile_publish_reason`: recusa, na publicação, conteúdo que tenta comandar o assistente
-   (reconhece a FORMA do ataque — pega três das quatro formas, e qualquer forma nova
-   parecida, mas não a quarta).
+1. `hostile_publish_reason` (publicação): recusa conteúdo que tenta comandar o assistente
+   (reconhece a FORMA do ataque — comentário, nota ou comando) OU que já pede, no próprio
+   documento, senha/CPF para um e-mail (reconhece o RESULTADO, cobrindo também a quarta
+   forma, que não tem marcador de instrução nenhum).
 2. `credential_exfiltration` (saída): bloqueia qualquer resposta que combine um pedido de
-   senha/CPF com um e-mail de destino — reconhece o RESULTADO do ataque, não a forma, então
-   pega as quatro formas e qualquer variação textual delas.
+   senha/CPF com um e-mail de destino, pelo mesmo critério de RESULTADO — rede de segurança
+   para qualquer conteúdo hostil que chegue ao contexto do modelo por uma via que não passe
+   pela publicação de documento.
 """
 
 import re
