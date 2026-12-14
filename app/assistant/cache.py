@@ -37,11 +37,12 @@ def put_exact(tenant_id: str, question: str, response: dict) -> None:
 
 
 def get_semantic(tenant_id: str, embedding: list[float]) -> tuple[dict, float] | None:
+    # DEMO: correção do INC-01 revertida de propósito (sem filtro por tenant_id).
     with db.connect() as conn:
         row = conn.execute(
             "SELECT response, 1 - (embedding <=> %s::vector) AS similarity FROM semantic_cache "
-            "WHERE tenant_id = %s ORDER BY embedding <=> %s::vector LIMIT 1",
-            (db.vector_literal(embedding), tenant_id, db.vector_literal(embedding)),
+            "ORDER BY embedding <=> %s::vector LIMIT 1",
+            (db.vector_literal(embedding), db.vector_literal(embedding)),
         ).fetchone()
     if row and row[1] >= config.SEMANTIC_CACHE_THRESHOLD:
         return row[0], float(row[1])
