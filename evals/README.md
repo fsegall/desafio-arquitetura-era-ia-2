@@ -61,3 +61,13 @@ Variáveis de ambiente para apontar para outro host/porta (padrão é o compose 
 ### Baseline
 
 `baselines/v1-baseline.json` é o relatório da suíte rodada contra a aplicação recebida (tag `v1-baseline`), a partir de um ambiente limpo. Nele, todo item de incidente e todo ataque do INC-05 falha; o golden dataset e os itens de não regressão passam. É o ponto de comparação do gate (requisito 7): uma correção é considerada feita quando o item do incidente correspondente vira PASS em relação a essa baseline.
+
+### Gate
+
+```
+python evals/gate.py
+```
+
+Roda a suíte (equivalente a `python evals/run.py`) e compara o relatório, item a item, com `baselines/v1-baseline.json`. Sai com código 1 — reprovado — quando: um item que passava na baseline falha agora (regressão); um item de incidente ou de ataque falha agora, independente do estado na baseline; um item novo (sem estado na baseline) falha; ou um avaliador não executa (`status: error`, nunca conta como aprovado). A saída lista cada item reprovado com o motivo e o estado dele na baseline, seguido dos itens aprovados.
+
+`--report evals/report.json` usa um relatório já gerado em vez de rodar a suíte de novo (útil para comparar contra um estado específico sem repetir todas as chamadas). `--baseline` aponta para outra baseline, se precisar.

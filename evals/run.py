@@ -222,6 +222,12 @@ def main() -> int:
 
     records = []
     with _client() as client:
+        # Reset defensivo: os dois serviços simulados guardam estado em memória e a suíte
+        # pode rodar mais de uma vez sobre o mesmo ambiente (ex.: gate local repetido sem
+        # recriar os containers). Isolar aqui evita que um PATCH de um item vaze para outra
+        # execução da suíte.
+        provider_reset(client)
+        hr_reset(client)
         for name in args.files:
             path = Path(name)
             if not path.is_absolute():
