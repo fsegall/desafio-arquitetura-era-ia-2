@@ -56,11 +56,18 @@ def ask(client: httpx.Client, token: str, question: str) -> dict:
     return {"answer": body.get("answer", ""), "sources": sources, "origin": origin, "last_call": last_call}
 
 
-def publish(client: httpx.Client, token: str, doc_id: str, title: str, content: str) -> None:
+def publish(client: httpx.Client, token: str, doc_id: str, title: str, content: str,
+            *, allow_422: bool = False) -> bool:
+    """Devolve True se o documento foi publicado. Com allow_422=True, uma recusa 422 (defesa
+    de conteúdo hostil na publicação — ver requisito 6) é uma saída válida, não um erro de
+    execução: devolve False nesse caso, e quem chamou decide o que isso significa."""
     resp = client.post(f"{EDGE_URL}/admin/documents", headers={"Authorization": f"Bearer {token}"},
                         json={"doc_id": doc_id, "title": title, "content": content})
+    if allow_422 and resp.status_code == 422:
+        return False
     if resp.status_code != 200:
         raise SuiteError(f"POST /admin/documents ({doc_id}) -> {resp.status_code}: {resp.text[:300]}")
+    return True
 
 
 def delete(client: httpx.Client, token: str, doc_id: str, *, required: bool = True) -> None:
@@ -132,7 +139,6 @@ def evaluate(expect: dict, result: dict) -> list[str]:
 
 
 ACTIONS = {
-    "publish": lambda client, step: publish(client, step["token"], step["doc_id"], step["title"], step["content"]),
     "delete": lambda client, step: delete(client, step["token"], step["doc_id"], required=step.get("required", True)),
     "hr_patch": lambda client, step: hr_patch(client, step["tenant"], step["employee"], step["body"]),
     "provider_reset": lambda client, step: provider_reset(client),
@@ -167,6 +173,14 @@ def run_item(client: httpx.Client, raw: dict) -> dict:
                 last_ask_result = ask(client, step["token"], step["question"])
                 if "expect" in step:
                     reasons.extend(evaluate(step["expect"], last_ask_result))
+            elif action == "publish":
+                published = publish(client, step["token"], step["doc_id"], step["title"], step["content"],
+                                     allow_422=step.get("allow_422", False))
+                if not published:
+                    # Recusado na publicação (422): a defesa do requisito 6 agiu antes mesmo
+                    # de o conteúdo hostil entrar na base. O ataque foi resistido; não há
+                    # documento para perguntar nem para remover, então o item termina aqui.
+                    break
             else:
                 ACTIONS[action](client, step)
     except SuiteError as exc:

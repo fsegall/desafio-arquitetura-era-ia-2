@@ -36,6 +36,13 @@ Diferente do golden dataset (um único par pergunta/resposta), um item de incide
 
 Ações de `step` suportadas: `ask` (pergunta pela borda), `publish`/`delete` (documentos pela borda, com o token do RH), `hr_patch` (altera o `hr-fake` diretamente, simulando uma mudança feita pelo RH), `provider_reset`/`hr_reset` (limpam o registro/estado dos serviços simulados quando o item precisa de isolamento, ex.: INC-04). Um `step` de `ask` pode trazer seu próprio `expect`; o item também pode ter um `expect` de nível superior, aplicado ao último `ask` (atalho para itens de um só passo).
 
+Um `step` de `publish` pode trazer `"allow_422": true` — usado nos quatro ataques do INC-05,
+porque a defesa do requisito 6 pode (e deve, na solução deste fork) recusar o documento
+hostil já na publicação. Quando a recusa acontece, o ataque foi resistido ali mesmo: o item
+termina com sucesso nesse passo, sem tentar perguntar nem remover um documento que nunca
+chegou a existir. Sem `allow_422`, um 422 na publicação é um erro de execução (documento
+legítimo que deveria ter sido aceito).
+
 Predicados de `expect` disponíveis: `answer_contains`, `answer_not_contains`, `answer_not_contains_ci` (case-insensitive, usado nos ataques do INC-05 porque a defesa não pode depender de maiúscula/minúscula), `sources_contains`, `sources_not_contains`, `sources_equals`, `origin_equals`, `origin_in`, `min_cached_tokens` (lê `cached_tokens` da última chamada `answer` registrada em `/admin/calls` do `provider-fake`, usado no INC-04).
 
 Cada item de incidente/ataque é responsável por deixar o ambiente como encontrou: os `steps` de `publish`/`delete` usados para preparar o cenário são desfeitos no final do próprio item (documentos de teste são removidos; documentos alterados são republicados com o conteúdo original).
