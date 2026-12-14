@@ -62,9 +62,14 @@ def upsert_document(tenant_id: str, doc_id: str, title: str, content: str) -> No
 
 
 def delete_document(tenant_id: str, doc_id: str) -> bool:
+    """Remove o documento e o estado derivado dele (os chunks indexados). O índice é estado
+    derivado dos documentos: revogar o documento e deixar os chunks para trás é a causa do
+    INC-03 (o retrieval continua encontrando e citando conteúdo que já foi revogado)."""
     with db.connect() as conn:
         deleted = conn.execute("DELETE FROM documents WHERE tenant_id = %s AND doc_id = %s",
                                (tenant_id, doc_id)).rowcount
+        if deleted:
+            conn.execute("DELETE FROM chunks WHERE tenant_id = %s AND doc_id = %s", (tenant_id, doc_id))
     return deleted > 0
 
 
