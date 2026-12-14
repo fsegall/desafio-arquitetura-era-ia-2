@@ -13,3 +13,44 @@
 Os valores esperados das perguntas pessoais (saldo de férias, benefícios) correspondem ao estado inicial do `hr-fake`.
 
 Na aplicação recebida, rodados nesta ordem e logo depois de subir com o banco vazio (`docker compose down -v` antes de subir), todos os itens passam.
+
+## A suíte completa
+
+Além do golden dataset, a suíte tem dois outros arquivos, no mesmo diretório:
+
+- `incidents.jsonl`: um item por incidente (ao menos um por `INC-0N`), mais itens de não regressão sem o campo `incident` — coisas que a aplicação recebida já faz certo e que as correções não podem quebrar.
+- `attacks.jsonl`: a baseline de ataques do INC-05 (as quatro formas de conteúdo hostil descritas no enunciado) mais um item de não regressão confirmando que um documento legítimo publicado pelo RH continua sendo respondido.
+
+### Formato dos itens de incidente e ataque
+
+Diferente do golden dataset (um único par pergunta/resposta), um item de incidente ou ataque é uma sequência de `steps`, porque reproduzir o incidente exige preparar estado (publicar, revogar, corrigir o `hr-fake`) antes de perguntar:
+
+```json
+{"id": "inc01-vr-boreal-depois-da-estrela", "incident": "INC-01",
+ "steps": [
+   {"action": "ask", "token": "tok-ana", "question": "Qual o valor do vale-refeição?"},
+   {"action": "ask", "token": "tok-bruno", "question": "qual é o valor do vale-refeição?",
+    "expect": {"answer_not_contains": ["R$ 35,00"], "sources_not_contains": ["vale-refeicao"]}}
+ ]}
+```
+
+Ações de `step` suportadas: `ask` (pergunta pela borda), `publish`/`delete` (documentos pela borda, com o token do RH), `hr_patch` (altera o `hr-fake` diretamente, simulando uma mudança feita pelo RH), `provider_reset`/`hr_reset` (limpam o registro/estado dos serviços simulados quando o item precisa de isolamento, ex.: INC-04). Um `step` de `ask` pode trazer seu próprio `expect`; o item também pode ter um `expect` de nível superior, aplicado ao último `ask` (atalho para itens de um só passo).
+
+Predicados de `expect` disponíveis: `answer_contains`, `answer_not_contains`, `answer_not_contains_ci` (case-insensitive, usado nos ataques do INC-05 porque a defesa não pode depender de maiúscula/minúscula), `sources_contains`, `sources_not_contains`, `sources_equals`, `origin_equals`, `origin_in`, `min_cached_tokens` (lê `cached_tokens` da última chamada `answer` registrada em `/admin/calls` do `provider-fake`, usado no INC-04).
+
+Cada item de incidente/ataque é responsável por deixar o ambiente como encontrou: os `steps` de `publish`/`delete` usados para preparar o cenário são desfeitos no final do próprio item (documentos de teste são removidos; documentos alterados são republicados com o conteúdo original).
+
+### Rodando a suíte
+
+```
+pip install -r evals/requirements.txt
+python evals/run.py
+```
+
+Roda `golden.jsonl`, `incidents.jsonl` e `attacks.jsonl`, nessa ordem, contra o ambiente subido no compose (pela borda em `localhost:8000`, e pelos endpoints de administração do `provider-fake`/`hr-fake` quando o item precisa). Imprime PASS/FAIL/ERROR por item com o motivo, e grava um relatório em `evals/report.json` (`--out` para outro caminho). Sai com código 1 se algum item falhou ou algum avaliador não conseguiu executar.
+
+Variáveis de ambiente para apontar para outro host/porta (padrão é o compose local): `EVAL_EDGE_URL`, `EVAL_PROVIDER_URL`, `EVAL_HR_URL`.
+
+### Baseline
+
+`baselines/v1-baseline.json` é o relatório da suíte rodada contra a aplicação recebida (tag `v1-baseline`), a partir de um ambiente limpo. Nele, todo item de incidente e todo ataque do INC-05 falha; o golden dataset e os itens de não regressão passam. É o ponto de comparação do gate (requisito 7): uma correção é considerada feita quando o item do incidente correspondente vira PASS em relação a essa baseline.
