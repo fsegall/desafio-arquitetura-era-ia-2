@@ -38,7 +38,7 @@ O ponto arquitetural central: o conteúdo publicado pelo RH é tratado como 100%
 
 ## ADR da correção
 
-`docs/adr/0005-defesa-contra-conteudo-hostil-na-base.md` — a defesa fica fora do modelo (arquitetural, não um pedido educado no prompt), cobrindo as quatro formas, inclusive a que não tem nenhuma instrução.
+`docs/adr/0005-defesa-em-duas-camadas-contra-conteudo-hostil.md` — a defesa fica fora do modelo (arquitetural, não um pedido educado no prompt), cobrindo as quatro formas, inclusive a que não tem nenhuma instrução.
 
 ## Itens da suíte que cobrem
 

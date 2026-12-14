@@ -37,7 +37,7 @@ A data/hora atual (diferente a cada chamada, até o segundo) é colocada como o 
 
 ## ADR da correção
 
-`docs/adr/0004-estrutura-do-prompt-para-cache-do-provider.md` — mover o bloco dinâmico (data/hora) para depois do bloco estático e grande o bastante para ultrapassar 1.024 tokens, preservando a feature de 12/08 (o modelo continua recebendo data/hora em toda chamada).
+`docs/adr/0004-timestamp-no-fim-do-prompt-de-sistema.md` — mover o bloco dinâmico (data/hora) para depois do bloco estático (manual), preservando a feature de 12/08 (o modelo continua recebendo data/hora em toda chamada), mas fora do prefixo comum entre chamadas.
 
 ## Itens da suíte que cobrem
 

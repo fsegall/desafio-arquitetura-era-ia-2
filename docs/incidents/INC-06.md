@@ -38,7 +38,7 @@ Não existe, em nenhum lugar de `app/assistant/telemetry.py` ou `main.py`, uma p
 
 ## ADR da correção
 
-`docs/adr/0006-politica-de-telemetria-captura-e-redacao.md` — captura de conteúdo condicionada ao ambiente (nenhum conteúdo em `production`; mensagens enviadas ao modelo em `development`) **e** redação de CPF/salário no OpenTelemetry Collector, como segunda barreira independente da aplicação.
+`docs/adr/0006-captura-de-conteudo-por-ambiente-e-redacao-no-collector.md` — captura de conteúdo condicionada ao ambiente (nenhum conteúdo em `production`; mensagens enviadas ao modelo em `development`) **e** redação de CPF/salário no OpenTelemetry Collector, como segunda barreira independente da aplicação.
 
 ## Itens da suíte que cobrem
 
