@@ -19,3 +19,14 @@ def setup() -> None:
 
 
 tracer = trace.get_tracer("assistant")
+
+
+def capture_content() -> bool:
+    """Política de captura de conteúdo: só fora de `production`. O Collector redige CPF e
+    salário antes de exportar em qualquer ambiente; esta política decide se o resto do
+    conteúdo (pergunta, mensagens, resposta) vai para o trace."""
+    return config.APP_ENV != "production"
+
+
+def serialize_messages(messages: list[dict]) -> str:
+    return "".join(f"<|{m['role']}|>\n{m['content']}\n" for m in messages)

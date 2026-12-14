@@ -1,0 +1,33 @@
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  # Segunda barreira contra CPF e salário (INC-06): independe do ambiente e da política de
+  # captura da aplicação. Mesmo se algo capturar conteúdo por engano amanhã, nada com esse
+  # formato sai do Collector. Ver docs/adr/0006-politica-de-telemetria-captura-e-redacao.md.
+  transform:
+    error_mode: ignore
+    trace_statements:
+      - context: span
+        statements:
+          - 'replace_pattern(attributes["app.prompt"], "\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}", "***.***.***-**")'
+          - 'replace_pattern(attributes["app.prompt"], "Sal[aá]rio: R\\$ [\\d\\.,]+", "Salário: [REDACTED]")'
+          - 'replace_pattern(attributes["app.question"], "\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}", "***.***.***-**")'
+          - 'replace_pattern(attributes["app.answer"], "\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}", "***.***.***-**")'
+          - 'replace_pattern(attributes["app.answer"], "Sal[aá]rio: R\\$ [\\d\\.,]+", "Salário: [REDACTED]")'
+
+exporters:
+  otlp/jaeger:
+    endpoint: jaeger:4317
+    tls:
+      insecure: true
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [transform]
+      exporters: [otlp/jaeger]
