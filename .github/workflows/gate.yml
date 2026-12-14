@@ -1,0 +1,41 @@
+name: Gate de qualidade
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instala as dependências da suíte
+        run: pip install -r evals/requirements.txt
+
+      - name: Sobe o ambiente
+        run: |
+          cp .env.example .env
+          docker compose up -d --build --wait
+
+      - name: Roda o gate
+        run: python evals/gate.py --out evals/report.json
+
+      - name: Logs dos serviços (se o gate falhar)
+        if: failure()
+        run: docker compose logs --tail=200
+
+      - name: Relatório da suíte
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report
+          path: evals/report.json
+
+      - name: Derruba o ambiente
+        if: always()
+        run: docker compose down -v
