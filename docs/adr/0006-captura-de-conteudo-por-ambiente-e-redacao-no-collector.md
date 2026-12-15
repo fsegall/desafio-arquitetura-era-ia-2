@@ -25,3 +25,5 @@ Melhor: produção não expõe conteúdo de prompt/pergunta/resposta no tracing;
 ## Evidência
 
 Testado nos dois ambientes manualmente via API do Jaeger: em `APP_ENV=production`, grep por padrão de CPF e pelo texto literal da pergunta em todos os spans retorna 0 ocorrências; em `APP_ENV=development`, `app.prompt` contém a mensagem de sistema e usuário serializadas (incluindo o timestamp), mas CPF aparece como `***.***.***-**` e salário como `Salário: [REDACTED]`. Decisão de arquitetura relacionada: [[0001-observabilidade-collector-e-spans-por-etapa]].
+
+Essa verificação manual foi automatizada na suíte: item `inc06-pii-nao-vaza-para-o-jaeger` em `evals/incidents.jsonl` (ação `check_jaeger`, ver `evals/README.md`, seção "Observabilidade (INC-06)"), que consulta a API do Jaeger pelas traces do colaborador logo após uma pergunta pessoal e falha se o padrão de CPF ou um valor de salário em texto plano aparecer em qualquer atributo de qualquer span — sem esse item, o gate não detectaria uma regressão de nenhuma das duas camadas (gate por ambiente na aplicação, redação no Collector).

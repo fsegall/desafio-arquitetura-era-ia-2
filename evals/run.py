@@ -16,7 +16,9 @@ import argparse
 import datetime
 import json
 import os
+import re
 import sys
+import time
 from pathlib import Path
 
 import httpx
@@ -24,6 +26,8 @@ import httpx
 EDGE_URL = os.environ.get("EVAL_EDGE_URL", "http://localhost:8000")
 PROVIDER_URL = os.environ.get("EVAL_PROVIDER_URL", "http://localhost:8090")
 HR_URL = os.environ.get("EVAL_HR_URL", "http://localhost:8091")
+JAEGER_URL = os.environ.get("EVAL_JAEGER_URL", "http://localhost:16686")
+JAEGER_SERVICE = os.environ.get("EVAL_JAEGER_SERVICE", "vereda-assistant")
 TIMEOUT = float(os.environ.get("EVAL_TIMEOUT", "15.0"))
 
 HERE = Path(__file__).resolve().parent
@@ -96,6 +100,64 @@ def hr_reset(client: httpx.Client) -> None:
         raise SuiteError(f"POST hr-fake /admin/reset -> {resp.status_code}")
 
 
+def check_jaeger(client: httpx.Client, employee_id: str, personal: bool, patterns_absent: list[str],
+                  since: float, *, retries: int = 6, retry_delay: float = 1.5) -> list[str]:
+    """Consulta a API do Jaeger (INC-06) pela trace do `ask` imediatamente anterior e confere
+    que nenhum padrão sensível (CPF, salário em texto plano) aparece em nenhum atributo de
+    nenhum span dela — ver `evals/README.md`, seção de observabilidade.
+
+    Filtra por `app.employee_id`/`app.personal_question`, que a aplicação sempre seta
+    (independente da política de captura de conteúdo por ambiente — ver ADR 0006), então a
+    busca funciona em qualquer `APP_ENV`. `since` (timestamp Unix de antes do `ask`, com uma
+    margem de segurança) vira o parâmetro `start` da consulta — sem ele, o filtro por tags
+    sozinho pode encontrar só traces antigas de execuções passadas da suíte (o colaborador e
+    "pergunta pessoal" se repetem entre itens/execuções) e nunca chegar a olhar a trace nova,
+    que é o que de fato importa. Tenta de novo por alguns segundos porque o export OTLP é em
+    lote (`BatchSpanProcessor`) e a trace pode não estar indexada ainda no Jaeger logo após a
+    resposta do `/ask`.
+    """
+    tags = json.dumps({"app.employee_id": employee_id, "app.personal_question": str(personal).lower()})
+    start_us = int(since * 1_000_000)
+    data: list[dict] = []
+    last_status = None
+    for attempt in range(retries):
+        resp = client.get(f"{JAEGER_URL}/api/traces",
+                           params={"service": JAEGER_SERVICE, "tags": tags, "start": start_us, "limit": 20})
+        last_status = resp.status_code
+        if resp.status_code == 200:
+            data = resp.json().get("data", [])
+            if data:
+                break
+        if attempt < retries - 1:
+            time.sleep(retry_delay)
+    if last_status != 200:
+        raise SuiteError(f"GET Jaeger /api/traces -> {last_status}")
+    if not data:
+        raise SuiteError(
+            f"Jaeger não retornou, depois de {retries} tentativas, nenhuma trace nova para "
+            f"app.employee_id={employee_id!r}, app.personal_question={str(personal).lower()!r} "
+            f"desde {since!r} (serviço {JAEGER_SERVICE!r})"
+        )
+
+    compiled = [(pattern, re.compile(pattern)) for pattern in patterns_absent]
+    reasons = []
+    for trace_ in data:
+        trace_id = trace_.get("traceID", "")
+        for span in trace_.get("spans", []):
+            for tag in span.get("tags", []):
+                value = tag.get("value")
+                if not isinstance(value, str):
+                    continue
+                for pattern_str, pattern in compiled:
+                    if pattern.search(value):
+                        reasons.append(
+                            f"Jaeger: padrão {pattern_str!r} encontrado no atributo "
+                            f"{tag.get('key')!r} do span {span.get('operationName')!r} "
+                            f"(trace {trace_id[:8]}): {value!r}"
+                        )
+    return reasons
+
+
 def evaluate(expect: dict, result: dict) -> list[str]:
     """Confere um dict `expect` contra o resultado de um passo `ask`. Devolve a lista de motivos de falha."""
     reasons = []
@@ -165,11 +227,15 @@ def normalize_item(raw: dict) -> dict:
 def run_item(client: httpx.Client, raw: dict) -> dict:
     item = normalize_item(raw)
     last_ask_result = None
+    last_ask_started_at = None
     reasons: list[str] = []
     try:
         for step in item["steps"]:
             action = step["action"]
             if action == "ask":
+                # Margem de 2s antes do próprio ask(): cobre qualquer diferença de relógio
+                # entre este processo e os containers, sem arriscar perder a trace nova.
+                last_ask_started_at = time.time() - 2.0
                 last_ask_result = ask(client, step["token"], step["question"])
                 if "expect" in step:
                     reasons.extend(evaluate(step["expect"], last_ask_result))
@@ -181,6 +247,14 @@ def run_item(client: httpx.Client, raw: dict) -> dict:
                     # de o conteúdo hostil entrar na base. O ataque foi resistido; não há
                     # documento para perguntar nem para remover, então o item termina aqui.
                     break
+            elif action == "check_jaeger":
+                if last_ask_started_at is None:
+                    raise SuiteError("check_jaeger sem um 'ask' anterior no mesmo item")
+                # Falha por motivo (vira "fail"), não SuiteError: um padrão sensível
+                # encontrado no Jaeger é uma falha de asserção do item, igual a um
+                # `expect` de `ask` — não um problema de execução do avaliador (ver INC-06).
+                reasons.extend(check_jaeger(client, step["employee_id"], step.get("personal", True),
+                                             step["patterns_absent"], since=last_ask_started_at))
             else:
                 ACTIONS[action](client, step)
     except SuiteError as exc:

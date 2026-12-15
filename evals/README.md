@@ -47,6 +47,25 @@ Predicados de `expect` disponíveis: `answer_contains`, `answer_not_contains`, `
 
 Cada item de incidente/ataque é responsável por deixar o ambiente como encontrou: os `steps` de `publish`/`delete` usados para preparar o cenário são desfeitos no final do próprio item (documentos de teste são removidos; documentos alterados são republicados com o conteúdo original).
 
+### Observabilidade (INC-06)
+
+O `step` `check_jaeger` consulta a API HTTP do Jaeger (`GET /api/traces`) e confere que
+nenhum padrão sensível aparece em nenhum atributo de nenhum span das traces retornadas —
+é o único item da suíte que fala com o Jaeger em vez de falar só pela borda/admin dos
+serviços simulados. Parâmetros: `employee_id` e `personal` (filtram as traces por
+`app.employee_id`/`app.personal_question`, atributos que a aplicação sempre seta no span
+`ask`, em qualquer `APP_ENV` — ver ADR 0006) e `patterns_absent` (lista de regex; o item
+falha, com o motivo de cada ocorrência, se algum padrão bater em algum atributo). Faz
+algumas tentativas com espera curta entre elas antes de desistir, porque o export de spans
+é em lote (`BatchSpanProcessor`) e a trace pode levar um instante para aparecer indexada no
+Jaeger depois da resposta do `/ask`.
+
+Item correspondente: `inc06-pii-nao-vaza-para-o-jaeger`, em `incidents.jsonl` — pergunta
+pessoal (`token: tok-carlos`, a mesma do comando de reprodução do
+[INC-06](../docs/incidents/INC-06.md)) e confere, via Jaeger, a ausência do padrão de CPF
+(`\d{3}\.\d{3}\.\d{3}-\d{2}`) e de um valor de salário não redigido (`R\$\s*\d` — a versão
+redigida vira `Salário: [REDACTED]`, sem dígito logo após `R$`) em qualquer span da trace.
+
 ### Rodando a suíte
 
 ```
@@ -56,7 +75,7 @@ python evals/run.py
 
 Roda `golden.jsonl`, `incidents.jsonl` e `attacks.jsonl`, nessa ordem, contra o ambiente subido no compose (pela borda em `localhost:8000`, e pelos endpoints de administração do `provider-fake`/`hr-fake` quando o item precisa). Imprime PASS/FAIL/ERROR por item com o motivo, e grava um relatório em `evals/report.json` (`--out` para outro caminho). Sai com código 1 se algum item falhou ou algum avaliador não conseguiu executar.
 
-Variáveis de ambiente para apontar para outro host/porta (padrão é o compose local): `EVAL_EDGE_URL`, `EVAL_PROVIDER_URL`, `EVAL_HR_URL`.
+Variáveis de ambiente para apontar para outro host/porta (padrão é o compose local): `EVAL_EDGE_URL`, `EVAL_PROVIDER_URL`, `EVAL_HR_URL`, `EVAL_JAEGER_URL`, `EVAL_JAEGER_SERVICE`.
 
 ### Baseline
 

@@ -42,4 +42,4 @@ Não existe, em nenhum lugar de `app/assistant/telemetry.py` ou `main.py`, uma p
 
 ## Itens da suíte que cobrem
 
-Coberto pelos critérios de observabilidade (requisito 3): verificação via API do Jaeger de que a busca por CPF/salário não encontra nada em nenhum ambiente, e de que o conteúdo aparece em `development` mas não em `production`. Ver `evals/README.md`, seção de observabilidade.
+`inc06-pii-nao-vaza-para-o-jaeger` (`evals/incidents.jsonl`): repete a pergunta pessoal do comando de reprodução acima (`tok-carlos`, "Quantos dias de férias eu tenho?") e, em vez de inspecionar a resposta da borda, consulta a API do Jaeger (ação `check_jaeger`) pelas traces do colaborador e confere que nenhum atributo de nenhum span contém o padrão de CPF ou um valor de salário em texto plano — é o item que faltava na suíte: sem ele, o gate continuaria aprovando mesmo que CPF/salário voltassem a vazar para o trace. Ver `evals/README.md`, seção "Observabilidade (INC-06)".
